@@ -53,7 +53,7 @@ from qgis.PyQt.QtCore import (
     QVariant,
 )
 from qgis.PyQt.QtGui import QColor, QIcon, QTextDocument
-from qgis.PyQt.QtWidgets import QAction, QFileDialog, QMenu
+from qgis.PyQt.QtWidgets import QAction, QFileDialog, QMenu, QToolButton
 from qgis.utils import iface
 
 # project package
@@ -262,7 +262,9 @@ class redLayer(QgsMapTool):
             path.join(self.plugin_dir, 'icons', 'canvas.svg'),
             text=self.tr('Color and width canvas'),
             callback=None,
-            parent=self.iface.mainWindow())
+            parent=self.iface.mainWindow(),
+            add_to_toolbar=False,
+            object_name='mCanvasAction')
         self.eraseButton = self.add_action(
             path.join(self.plugin_dir, 'icons', 'erase.svg'),
             text=self.tr('Erase sketches'),
@@ -299,7 +301,13 @@ class redLayer(QgsMapTool):
             callback=self.loadAction,
             parent=self.iface.mainWindow(),
             object_name='mLoadSketchesFromFile')
-        self.canvasButton.setMenu(self.canvasMenu())
+        # create explicit QToolButton for canvas action (Qt5 & Qt6)
+        canvas_toolbutton = QToolButton(self.iface.mainWindow())
+        canvas_toolbutton.setDefaultAction(self.canvasButton)
+        canvas_toolbutton.setMenu(self.canvasMenu())
+        canvas_toolbutton.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.toolbar.addWidget(canvas_toolbutton)
+        self.canvasToolButton = canvas_toolbutton
         self.noteButton.setCheckable(True)
         self.penButton.setCheckable(True)
         self.sketchButton.setCheckable(True)
@@ -458,7 +466,7 @@ class redLayer(QgsMapTool):
 
     def canvasPressEvent(self, event):
         # Press event handler inherited from QgsMapTool
-        if event.button() == Qt.RightButton:
+        if event.button() == Qt.MouseButton.RightButton:
             if self.noteButton.isChecked():
                 midIdx = -int(self.points/2)
                 if midIdx == 0:
@@ -490,7 +498,7 @@ class redLayer(QgsMapTool):
                 snappedPoint = self.snapSys.snapToMap(self.pressedPoint)
                 if snappedPoint.isValid():
                     self.pressedPoint = snappedPoint.point()
-                self.sketch = QgsRubberBand(self.iface.mapCanvas(), QgsWkbTypes.LineGeometry)
+                self.sketch = QgsRubberBand(self.iface.mapCanvas(), QgsWkbTypes.GeometryType.LineGeometry)
                 self.sketch.setWidth(self.currentWidth)
                 self.sketch.setColor(self.currentColor)
                 self.sketch.addPoint(self.pressedPoint)
@@ -503,7 +511,7 @@ class redLayer(QgsMapTool):
             self.movedPoint = self.canvas.getCoordinateTransform().toMapCoordinates(x, y)
             if self.canvasAction == "sketch":
                 if abs(x-self.px) > 3 or abs(y-self.py) > 3:
-                    sketch = QgsRubberBand(self.iface.mapCanvas(), QgsWkbTypes.LineGeometry)
+                    sketch = QgsRubberBand(self.iface.mapCanvas(), QgsWkbTypes.GeometryType.LineGeometry)
                     sketch.setWidth(self.currentWidth)
                     sketch.setColor(self.currentColor)
                     sketch.addPoint(self.pressedPoint)
@@ -543,7 +551,7 @@ class redLayer(QgsMapTool):
                                 logger.error(err)
 
     def canvasReleaseEvent(self, event):
-        if event.button() == Qt.RightButton:
+        if event.button() == Qt.MouseButton.RightButton:
             return
         self.pressed = None
         QgsProject.instance().setDirty(True)
@@ -647,9 +655,9 @@ class redLayer(QgsMapTool):
 
                 # use Qt custom FileDialog to be more consistent with QGIS ui
                 options = QFileDialog.Options()
-                options |= QFileDialog.DontUseNativeDialog
+                options |= QFileDialog.Option.DontUseNativeDialog
 
-                # assk user where he wants to save his annotations
+                # ask user where he wants to save his annotations
                 sketch_filepath, sketch_suffix_filter = QFileDialog().getSaveFileName(
                     parent=None,
                     caption=self.tr("Save RedLayer sketches"),
@@ -740,7 +748,7 @@ class redLayer(QgsMapTool):
                     print (line.replace("srs|","").replace("\n",""),source_srs, QgsProject.instance().crs())
                     continue
                 inline = line.split("|")
-                sketch = QgsRubberBand(self.iface.mapCanvas(), QgsWkbTypes.LineGeometry)
+                sketch = QgsRubberBand(self.iface.mapCanvas(), QgsWkbTypes.GeometryType.LineGeometry)
                 sketch.setWidth(int(inline[1]))
                 sketch.setColor(QColor(inline[0]))
                 load_geom = QgsGeometry.fromWkt(inline[2])
